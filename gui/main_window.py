@@ -50,9 +50,7 @@ class MainWindow(QMainWindow):
         
 
         # Connect dropdown to information panel
-        self.algorithm_dropdown.currentTextChanged.connect(
-            self.update_selected_algorithm
-        )
+        self.algorithm_dropdown.currentTextChanged.connect(self.update_selected_algorithm)
 
         #grid interaction controls
         sidebar_layout.addWidget(QLabel("Grid Configuration"))
