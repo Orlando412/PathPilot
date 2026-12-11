@@ -5,7 +5,7 @@ class GridCell:
         self.col = col
 
         self.is_obstacle = False #if cell is an obstacle
-        #self.is_visited = False
+        self.is_visited = False
         self.is_start = False #robots starting point
         self.is_end = False #robots finish point
 
