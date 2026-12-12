@@ -1,5 +1,5 @@
 from simulation.grid_cell import GridCell
-
+import random
 
 class Environment:
     def __init__(self, rows=10, cols=10):
@@ -95,6 +95,64 @@ class Environment:
             raise ValueError("Cannot place an obstacle on the start or goal.")
 
         cell.set_obstacle(value)
+
+    def set_movement_cost(self, row, col, cost):
+        if not self.is_valid_position(row, col):
+            raise IndexError("Cell position is outside of grid.")
+
+        if not isinstance(cost, int) or isinstance(cost, bool) or cost < 1:
+            raise ValueError("Movement cost must be a positive integer.")
+
+        cell = self.get_cell(row, col)
+
+        if cell.is_obstacle:
+            raise ValueError("Cannot assign movement cost to an obstacle.")
+
+        cell.movement_cost = cost
+
+    def generate_random_obstacles(self, density=0.30):
+        # Validate obstacle density
+        if not 0 <= density <= 1:
+            raise ValueError("Density must be between 0 and 1.")
+
+        rows = len(self.grid)
+        cols = len(self.grid[0])
+
+        # Remove existing obstacles
+        for row in range(rows):
+            for col in range(cols):
+                self.set_obstacle(row, col, False)
+
+        # Identify cells available for obstacles
+        available_cells = []
+
+        for row in range(rows):
+            for col in range(cols):
+
+                position = (row, col)
+
+                if position == self.robot_start_position:
+                    continue
+
+                if position == self.robot_end_position:
+                    continue
+
+                available_cells.append(position)
+
+        # Calculate number of obstacles
+        obstacle_count = int(len(available_cells) * density)
+
+        # Randomly select obstacle positions
+        obstacle_positions = random.sample(
+            available_cells,
+            obstacle_count
+        )
+
+        # Place obstacles
+        for row, col in obstacle_positions:
+            self.set_obstacle(row, col, True)
+
+        return obstacle_positions
 
    
         

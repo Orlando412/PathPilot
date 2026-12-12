@@ -1,6 +1,5 @@
 from collections import deque
 from time import perf_counter
-
 from algorithms.pathfinding_strategy import PathfindingStrategy
 from algorithms.pathfinding_result import PathfindingResult
 
@@ -16,9 +15,7 @@ class BFS(PathfindingStrategy):
             raise ValueError("Start and goal positions must be set.")
 
         start_time = perf_counter()
-
         queue = deque([start])
-
         visited = {start}
         predecessors = {}
         visited_order = []

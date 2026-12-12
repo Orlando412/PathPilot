@@ -7,3 +7,4 @@ class PathfindingResult:
     visited: list = field(default_factory=list)
     nodes_explored: int = 0
     execution_time: float = 0.0
+    total_cost: int | None = None

@@ -2,7 +2,7 @@ from abc import ABC, abstractmethod
 
 
 class PathfindingStrategy(ABC):
-    
-    #@abstractmethod
+
+    @abstractmethod
     def search(self, environment):
         pass

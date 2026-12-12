@@ -1,5 +1,5 @@
 from PySide6.QtWidgets import QWidget, QGridLayout, QPushButton
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, Signal, QTimer
 from PySide6.QtGui import QMouseEvent
 
 class GridCellButton(QPushButton):
@@ -23,11 +23,18 @@ class GridCellButton(QPushButton):
 class GridWidget(QWidget):
 
     cell_clicked = Signal(int, int)
+    progress_changed = Signal(int)
+    animation_finished = Signal()
 
     def __init__(self, environment, parent=None):
         super().__init__(parent)
 
         self.environment = environment
+        self.animation_timer = QTimer(self)
+        self.is_paused = False
+        self.animation_timer.timeout.connect(self.animate_next_step)
+        self.animation_steps = []
+        self.animation_index = 0
         self.mode = "obstacle"
         self.hovered_cell = None
         self.selected_cell = None
@@ -55,7 +62,6 @@ class GridWidget(QWidget):
         """)
 
         self.cell_buttons = []
-
         self.create_grid()
 
     #creates grid
@@ -154,9 +160,122 @@ class GridWidget(QWidget):
                     color = "#2ecc71"
                 elif (row, col) == self.environment.robot_end_position:
                     color = "#e74c3c"
+                elif cell.is_path:
+                    color = "#f1c40f"
+                elif cell.is_visited:
+                    color = "#3498db"
                 else:
                     color = "#ecf0f1"
 
                 self.cell_buttons[row][col].setStyleSheet(
                     f""" QPushButton {{background-color: {color}; border: 1px solid #bdc3c7; border-radius: 3px; }}"""
                 )
+
+    def display_result(self, result):
+        # Clear previous visualization
+        for row in self.environment.grid:
+            for cell in row:
+                cell.is_visited = False
+                cell.is_path = False
+
+        # Mark visited cells
+        for row, col in result.visited:
+            self.environment.get_cell(row, col).is_visited = True
+
+        # Mark final path
+        for row, col in result.path:
+            self.environment.get_cell(row, col).is_path = True
+
+        # Refresh grid appearance
+        self.update_grid()
+
+    def start_animation(self, result):
+        # Stop any previous animation
+        self.animation_timer.stop()
+        self.is_paused = False
+        self.progress_changed.emit(0)
+
+        # Clear previous visualization
+        for row in self.environment.grid:
+            for cell in row:
+                cell.is_visited = False
+                cell.is_path = False
+
+        # Prepare animation steps
+        self.animation_steps = []
+
+        # First: animate explored cells
+        for position in result.visited:
+            self.animation_steps.append(("visited", position))
+
+        # Second: animate final path
+        for position in result.path:
+            self.animation_steps.append(("path", position))
+
+        self.animation_index = 0
+
+        self.update_grid()
+
+        # Start animation (milliseconds)
+        self.animation_timer.start(50)
+
+    def animate_next_step(self):
+        # Stop when all animation steps are complete
+        if self.animation_index >= len(self.animation_steps):
+            self.animation_timer.stop()
+            self.progress_changed.emit(100)
+            self.animation_finished.emit()
+            return
+
+        # Get current animation step
+        step_type, position = self.animation_steps[self.animation_index]
+
+        row, col = position
+        cell = self.environment.get_cell(row, col)
+
+        # Update cell visualization
+        if step_type == "visited":
+            cell.is_visited = True
+
+        elif step_type == "path":
+            cell.is_path = True
+
+        # Refresh grid
+        self.update_grid()
+
+        # Move to next step
+        self.animation_index += 1
+
+        # Calculate progress
+        progress = int((self.animation_index / len(self.animation_steps)) * 100)
+        
+        self.progress_changed.emit(progress)
+
+    def pause_animation(self):
+        if self.animation_timer.isActive():
+            self.animation_timer.stop()
+            self.is_paused = True
+
+
+    def resume_animation(self):
+        if self.is_paused:
+            self.animation_timer.start(50)
+            self.is_paused = False
+
+    def clear_path(self):
+        # Stop any active animation
+        self.animation_timer.stop()
+
+        # Reset animation state
+        self.is_paused = False
+        self.animation_steps = []
+        self.animation_index = 0
+
+        # Clear visualization from every cell
+        for row in self.environment.grid:
+            for cell in row:
+                cell.is_visited = False
+                cell.is_path = False
+
+        # Refresh grid appearance
+        self.update_grid()
