@@ -12,6 +12,7 @@ class TestDijkstra(unittest.TestCase):
         
     def test_empty_grid(self):
         #Dijkstra finds the lowest-cost path on an empty grid.
+        
         result = self.dijkstra.search(self.environment)
 
         self.assertTrue(result.found)

@@ -7,13 +7,17 @@ from algorithms.depth_first_search import DFS
 from algorithms.dijkstra import Dijkstra
 from algorithms.a_star import AStar
 from algorithms.maze_generator import MazeGenerator
+from analytics.analytics_manager import AnalyticsManager
+from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
+from matplotlib.figure import Figure
 
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Path Pilot Simulator")
         self.setMinimumSize(1100, 700)
-        
+
+        self.analytics_manager = AnalyticsManager()
 
         #simulation environment
         self.environment = Environment(10, 10)
@@ -108,12 +112,10 @@ class MainWindow(QMainWindow):
         workspace = QFrame()
         workspace_layout = QVBoxLayout(workspace)
 
-        title = QLabel("Simulation Dashboard")
-        title.setStyleSheet(
-            "font-size: 22px; font-weight: bold;"
-        )
+        # Analytics dashboard
+        analytics_dashboard = self.create_analytics_dashboard()
+        workspace_layout.addWidget(analytics_dashboard)
 
-        workspace_layout.addWidget(title)
         self.grid_widget = GridWidget(self.environment)
         # Connect simulation progress signals
         self.grid_widget.progress_changed.connect(
@@ -206,6 +208,118 @@ class MainWindow(QMainWindow):
             self.generate_maze
         )
 
+    def update_analytics_charts(self):
+
+        # Retrieve recorded simulation results
+        results = self.analytics_manager.get_current_comparison()
+
+        if not results:
+            return
+
+        #Extract analytics data
+        algorithms = [r["algorithm"] for r in results]
+        execution_times = [r["execution_time"] * 1000 for r in results]
+        nodes_explored = [r["nodes_explored"] for r in results]
+        path_lengths = [r["path_length"] for r in results]
+
+        #Only weighted algorithms have total cost
+        cost_results = [
+            (r["algorithm"], r["total_cost"])
+            for r in results
+            if r["total_cost"] is not None
+        ]
+
+        #Clear previous chart data
+        for ax in self.axes.flatten():
+            ax.clear()
+
+        #Execution Time chart
+        self.axes[0, 0].bar(algorithms, execution_times)
+        self.axes[0, 0].set_title("Execution Time")
+        self.axes[0, 0].set_ylabel("Milliseconds (ms)")
+
+        #Nodes Explored chart
+        self.axes[0, 1].bar(algorithms, nodes_explored)
+        self.axes[0, 1].set_title("Nodes Explored")
+        self.axes[0, 1].set_ylabel("Number of Nodes")
+
+        #Path Length chart
+        self.axes[1, 0].bar(algorithms, path_lengths)
+        self.axes[1, 0].set_title("Path Length")
+        self.axes[1, 0].set_ylabel("Number of Moves")
+
+        #Total Cost chart
+        if cost_results:
+            cost_algorithms = [item[0] for item in cost_results]
+            costs = [item[1] for item in cost_results]
+
+            self.axes[1, 1].bar(cost_algorithms, costs)
+
+        self.axes[1, 1].set_title("Total Cost")
+        self.axes[1, 1].set_ylabel("Path Cost")
+
+        # Improve chart appearance
+        for ax in self.axes.flatten():
+            ax.grid(axis="y", alpha=0.25)
+            ax.set_axisbelow(True)
+            ax.tick_params(axis="x", rotation=0)
+
+        #self.figure.tight_layout()
+         # Improve font sizing
+            ax.title.set_fontsize(11)
+            ax.xaxis.label.set_size(9)
+            ax.yaxis.label.set_size(9)
+
+        # Improve spacing between charts
+        self.figure.subplots_adjust(
+            left=0.09,
+            right=0.98,
+            top=0.90,
+            bottom=0.13,
+            wspace=0.35,
+            hspace=0.55
+        )
+
+
+        # Refresh dashboard
+        self.analytics_canvas.draw_idle()
+
+
+    def create_analytics_dashboard(self):
+
+        # Create Matplotlib figure
+        self.figure = Figure(figsize=(8, 3), dpi=100)
+
+        # Create four chart areas
+        self.axes = self.figure.subplots(2, 2)
+
+        # Chart 1: Execution Time
+        self.axes[0, 0].set_title("Execution Time")
+        self.axes[0, 0].set_ylabel("Milliseconds")
+
+        # Chart 2: Nodes Explored
+        self.axes[0, 1].set_title("Nodes Explored")
+        self.axes[0, 1].set_ylabel("Nodes")
+
+        # Chart 3: Path Length
+        self.axes[1, 0].set_title("Path Length")
+        self.axes[1, 0].set_ylabel("Moves")
+
+        # Chart 4: Total Cost
+        self.axes[1, 1].set_title("Total Cost")
+        self.axes[1, 1].set_ylabel("Cost")
+
+        # Improve chart spacing
+        self.figure.tight_layout()
+
+        # Create PySide6 canvas
+        self.analytics_canvas = FigureCanvasQTAgg(self.figure)
+
+        # Limit dashboard height
+        self.analytics_canvas.setFixedHeight(260)
+
+        return self.analytics_canvas
+
 
     def update_selected_algorithm(self, algorithm):
         self.selected_algorithm_label.setText(f"Selected Algorithm: {algorithm}")
@@ -250,7 +364,20 @@ class MainWindow(QMainWindow):
 
         # Store result for future visualization
         self.last_result = result
-        #self.grid_widget.display_result(result)
+        self.analytics_manager.record_result(selected_algorithm, result, self.environment)
+
+        # Refresh analytics dashboard
+        self.update_analytics_charts()
+
+        # Debug: Display all recorded analytics results
+        print("\nAnalytics Results:")
+        print(self.analytics_manager.get_results())
+        print("\nHistorical Results:")
+        print(self.analytics_manager.get_results())
+
+        print("\nCurrent Comparison:")
+        print(self.analytics_manager.get_current_comparison())
+        
         self.grid_widget.start_animation(result)
 
         # Update simulation results

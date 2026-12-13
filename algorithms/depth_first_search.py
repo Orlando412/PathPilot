@@ -30,7 +30,6 @@ class DFS(PathfindingStrategy):
                 break
 
             row, col = current
-
             for row_change, col_change in directions:
                 neighbor = (row + row_change, col + col_change)
                 neighbor_row, neighbor_col = neighbor
