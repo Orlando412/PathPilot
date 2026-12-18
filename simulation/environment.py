@@ -20,6 +20,35 @@ class Environment:
             for row in range(self.rows)
         ]
 
+    def resize(self, rows, cols):
+        #Validate dimensions
+        if not isinstance(rows, int) or isinstance(rows, bool):
+            raise ValueError("Rows must be an integer.")
+
+        if not isinstance(cols, int) or isinstance(cols, bool):
+            raise ValueError("Columns must be an integer.")
+
+        if rows < 2 or cols < 2:
+            raise ValueError("Grid dimensions must be at least 2.")
+
+        #Update dimensions
+        self.rows = rows
+        self.cols = cols
+
+        #Recreate grid
+        self.grid = self.create_grid()
+
+        #Reset start and goal positions
+        self.robot_start_position = None
+        self.robot_end_position = None
+
+        #Restore default positions
+        self.set_start_position(0, 0)
+        self.set_end_position(rows - 1, cols - 1)
+        print(f"Grid resized to {rows} x {cols}")
+
+
+
     def is_valid_position(self, row, col):
         return (0 <= row < self.rows and 0 <= col < self.cols)
 
@@ -38,7 +67,7 @@ class Environment:
         if cell.is_obstacle:
             raise ValueError("Cannot set start position on an obstacle.")
 
-        # Clear previous start position
+        #Clear previous start position
         if self.robot_start_position is not None:
             prev_row, prev_col = self.robot_start_position
             self.get_cell(prev_row, prev_col).is_start = False
@@ -56,7 +85,7 @@ class Environment:
         if cell.is_obstacle:
             raise ValueError("Cannot set goal position on an obstacle.")
 
-        # Clear previous goal position
+        #Clear previous goal position
         if self.robot_end_position is not None:
             prev_row, prev_col = self.robot_end_position
             self.get_cell(prev_row, prev_col).is_end = False
@@ -118,12 +147,12 @@ class Environment:
         rows = len(self.grid)
         cols = len(self.grid[0])
 
-        # Remove existing obstacles
+        #Remove existing obstacles
         for row in range(rows):
             for col in range(cols):
                 self.set_obstacle(row, col, False)
 
-        # Identify cells available for obstacles
+        #Identify cells available for obstacles
         available_cells = []
 
         for row in range(rows):
@@ -139,16 +168,16 @@ class Environment:
 
                 available_cells.append(position)
 
-        # Calculate number of obstacles
+        #Calculate number of obstacles
         obstacle_count = int(len(available_cells) * density)
 
-        # Randomly select obstacle positions
+        #Randomly select obstacle positions
         obstacle_positions = random.sample(
             available_cells,
             obstacle_count
         )
 
-        # Place obstacles
+        #Place obstacles
         for row, col in obstacle_positions:
             self.set_obstacle(row, col, True)
 

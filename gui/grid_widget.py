@@ -21,10 +21,10 @@ class GridCellButton(QPushButton):
 
 
 class GridWidget(QWidget):
-
     cell_clicked = Signal(int, int)
     progress_changed = Signal(int)
     animation_finished = Signal()
+    robot_position_changed = Signal(int, int)
 
     def __init__(self, environment, parent=None):
         super().__init__(parent)
@@ -42,11 +42,14 @@ class GridWidget(QWidget):
 
         #self.grid_layout.setSpacing(2)
         self.grid_layout.setHorizontalSpacing(1)
-        self.grid_layout.setVerticalSpacing(4)
-        self.grid_layout.setContentsMargins(5, 5, 5, 5)
+        self.grid_layout.setVerticalSpacing(1)
+        self.grid_layout.setContentsMargins(1, 1, 1, 1)
+        self.grid_layout.setAlignment(Qt.AlignmentFlag(0))
+        #self.grid_layout.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
 
         #IMPORTANT: Attach layout to GridWidget
         self.setLayout(self.grid_layout)
+        self.setFixedSize(500, 500)
 
         #Background styling
         self.setObjectName("GridWidget")
@@ -74,9 +77,7 @@ class GridWidget(QWidget):
             button_row = []
 
             for col in range(cols):
-                #cell_button = QPushButton()
                 cell_button = GridCellButton()
-                cell_button.setFixedSize(35, 35)
 
                 cell_button.mouse_pressed.connect(
                     lambda button, r=row, c=col:
@@ -87,19 +88,42 @@ class GridWidget(QWidget):
                     self.handle_cell_hover(r, c)
                 )
 
-                cell_button.mouse_left.connect(
-                    self.handle_cell_leave
-                )
-                self.grid_layout.addWidget(
-                    cell_button, row, col
-                )
+                cell_button.mouse_left.connect(self.handle_cell_leave)
+                
+                self.grid_layout.addWidget(cell_button, row, col)
 
                 button_row.append(cell_button)
 
             self.cell_buttons.append(button_row)
 
         self.update_grid()
+        
+        QTimer.singleShot(0, self.resize_cells)
 
+    def rebuild_grid(self):
+        #stop any active animation
+        self.animation_timer.stop()
+        self.is_paused = False
+        self.animation_steps = []
+        self.animation_index = 0
+
+        #remove existing buttons from layout
+        while self.grid_layout.count():
+            item = self.grid_layout.takeAt(0)
+            widget = item.widget()
+
+            if widget is not None:
+                widget.deleteLater()
+
+        #clear old button references
+        self.cell_buttons = []
+
+        #recreate buttons using new environment dimensions
+        self.create_grid()
+
+        #reset interaction state
+        self.hovered_cell = None
+        self.selected_cell = None
 
     def set_mode(self, mode):
         self.mode = mode
@@ -118,7 +142,7 @@ class GridWidget(QWidget):
     def handle_cell_click(self, row, col, button):
         cell = self.environment.get_cell(row, col)
 
-        #RIGHT CLICK - Remove obstacles
+        #RIGHT CLICK - remove obstacles
         if button == Qt.MouseButton.RightButton:
             if cell.is_obstacle:
                 self.environment.set_obstacle(row, col, False)
@@ -172,81 +196,83 @@ class GridWidget(QWidget):
                 )
 
     def display_result(self, result):
-        # Clear previous visualization
+        #clear previous visualization
         for row in self.environment.grid:
             for cell in row:
                 cell.is_visited = False
                 cell.is_path = False
 
-        # Mark visited cells
+        #mark visited cells
         for row, col in result.visited:
             self.environment.get_cell(row, col).is_visited = True
 
-        # Mark final path
+        #mark final path
         for row, col in result.path:
             self.environment.get_cell(row, col).is_path = True
 
-        # Refresh grid appearance
+        #refresh grid appearance
         self.update_grid()
 
     def start_animation(self, result):
-        # Stop any previous animation
         self.animation_timer.stop()
         self.is_paused = False
         self.progress_changed.emit(0)
-
-        # Clear previous visualization
+  
         for row in self.environment.grid:
             for cell in row:
                 cell.is_visited = False
                 cell.is_path = False
 
-        # Prepare animation steps
         self.animation_steps = []
 
-        # First: animate explored cells
         for position in result.visited:
             self.animation_steps.append(("visited", position))
 
-        # Second: animate final path
         for position in result.path:
             self.animation_steps.append(("path", position))
 
         self.animation_index = 0
+        print("\n--- GRID ANIMATION DEBUG ---")
+        print("Animation Steps:", len(self.animation_steps))
+        print("Animation Index:", self.animation_index)
+        print("Timer Active Before Start:", self.animation_timer.isActive())
+
+        start_row, start_col = self.environment.robot_start_position
+        self.robot_position_changed.emit(start_row, start_col)
 
         self.update_grid()
 
-        # Start animation (milliseconds)
+        #start animation (milliseconds)
         self.animation_timer.start(50)
+        print("Timer Active After Start:", self.animation_timer.isActive())
 
     def animate_next_step(self):
-        # Stop when all animation steps are complete
+        #stop when all animation steps are complete
         if self.animation_index >= len(self.animation_steps):
             self.animation_timer.stop()
             self.progress_changed.emit(100)
             self.animation_finished.emit()
             return
 
-        # Get current animation step
         step_type, position = self.animation_steps[self.animation_index]
 
         row, col = position
         cell = self.environment.get_cell(row, col)
 
-        # Update cell visualization
         if step_type == "visited":
             cell.is_visited = True
 
         elif step_type == "path":
             cell.is_path = True
+            self.robot_position_changed.emit(row, col)
 
-        # Refresh grid
+        #refresh grid
         self.update_grid()
 
-        # Move to next step
+        #move to next step
         self.animation_index += 1
 
-        # Calculate progress
+        #calculate progress
         progress = int((self.animation_index / len(self.animation_steps)) * 100)
         
         self.progress_changed.emit(progress)
@@ -263,15 +289,15 @@ class GridWidget(QWidget):
             self.is_paused = False
 
     def clear_path(self):
-        # Stop any active animation
+        #stop any active animation
         self.animation_timer.stop()
 
-        # Reset animation state
+        #reset animation state
         self.is_paused = False
         self.animation_steps = []
         self.animation_index = 0
 
-        # Clear visualization from every cell
+        #clear visualization from every cell
         for row in self.environment.grid:
             for cell in row:
                 cell.is_visited = False
@@ -279,3 +305,46 @@ class GridWidget(QWidget):
 
         # Refresh grid appearance
         self.update_grid()
+
+    def resize_cells(self):
+        if not self.cell_buttons:
+            return
+
+        rows = len(self.cell_buttons)
+        cols = len(self.cell_buttons[0])
+
+        available_width = self.grid_layout.contentsRect().width()
+        available_height = self.grid_layout.contentsRect().height()
+
+        #wait until Qt has calculated the layout dimensions
+        if available_width <= 0 or available_height <= 0:
+            return
+
+        spacing_x = self.grid_layout.horizontalSpacing()
+        spacing_y = self.grid_layout.verticalSpacing()
+
+        usable_width = available_width - spacing_x * (cols - 1)
+        usable_height = available_height - spacing_y * (rows - 1)
+
+        #ensure there is enough room for every cell
+        if usable_width < cols or usable_height < rows:
+            return
+
+        base_width, extra_width = divmod(usable_width, cols)
+        base_height, extra_height = divmod(usable_height, rows)
+
+        for row in range(rows):
+            for col in range(cols):
+
+                cell_width = base_width + (1 if col < extra_width else 0)
+                cell_height = base_height + (1 if row < extra_height else 0)
+
+                self.cell_buttons[row][col].setFixedSize(
+                    max(1, cell_width),
+                    max(1, cell_height)
+                )
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        QTimer.singleShot(0, self.resize_cells)
+
